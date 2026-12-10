@@ -49,7 +49,7 @@ def main() -> int:
         return 2
     d = ler()
     if sys.argv[1] == "precisa":
-        manual = os.environ.get("EVENTO") != "schedule"      # botão "Run workflow": roda tudo
+        manual = os.environ.get("FORCAR") == "true"          # "Run workflow" com a caixa "forçar" marcada: roda tudo
         agora = datetime.now(timezone.utc)
         hoje = agora.astimezone(BRT)
         segunda = (hoje - timedelta(days=hoje.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)
