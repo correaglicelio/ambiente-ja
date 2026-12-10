@@ -11,6 +11,11 @@ on:
     - cron: "37 14 * * *"
     - cron: "11 20 * * *"
   workflow_dispatch:
+    inputs:
+      forcar:
+        description: "Forçar: atualizar todos os módulos agora (desmarcado = só os que estão devendo)"
+        type: boolean
+        default: false
   push:
     branches: [main]        # mudanças no site: só republica (não coleta)
 
@@ -37,7 +42,7 @@ jobs:
       - name: Decidir o que precisa atualizar agora
         id: gate
         env:
-          EVENTO: ${{ github.event_name }}
+          FORCAR: ${{ github.event_name == 'workflow_dispatch' && inputs.forcar }}
         run: python scripts/carimbo.py precisa
       - name: Focos de calor (INPE)
         id: focos
