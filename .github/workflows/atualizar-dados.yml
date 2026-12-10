@@ -1,10 +1,15 @@
 # Ambiente Já: atualiza os focos de calor todo dia e publica o site no GitHub Pages.
 # Custo: zero (GitHub Actions e Pages são gratuitos para repositórios públicos).
+# O GitHub atrasa tarefas agendadas em horas e às vezes pula uma; por isso há vários horários por dia.
+# scripts/carimbo.py decide se o módulo precisa rodar e guarda a data da última coleta que deu certo
+# (public/data/coleta.json, mostrada no app). Se a coleta falhar, tenta de novo no horário seguinte.
 name: Atualizar dados e publicar
 
 on:
   schedule:
-    - cron: "17 11 * * *"   # todos os dias, 08:17 em Brasília
+    - cron: "23 8 * * *"
+    - cron: "37 14 * * *"
+    - cron: "11 20 * * *"
   workflow_dispatch:
   push:
     branches: [main]        # mudanças no site: só republica (não coleta)
@@ -22,15 +27,29 @@ jobs:
     concurrency:
       group: ambiente-ja-coleta
       cancel-in-progress: false
+    outputs:
+      mudou: ${{ steps.salvar.outputs.mudou }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Decidir o que precisa atualizar agora
+        id: gate
+        env:
+          EVENTO: ${{ github.event_name }}
+        run: python scripts/carimbo.py precisa
       - name: Focos de calor (INPE)
         id: focos
+        if: steps.gate.outputs.focos == 'true'
         run: python scripts/coletar_focos.py --uf todas
         continue-on-error: true
+      - name: Carimbar o que deu certo
+        if: always()
+        run: |
+          [ "${{ steps.focos.outcome }}" = success ] && python scripts/carimbo.py ok focos
+          true
+
       - name: Resumo da coleta
         if: always()
         run: |
@@ -40,21 +59,23 @@ jobs:
             echo "|---|---|"
             echo "| Focos de calor (INPE) | ${{ steps.focos.outcome }} |"
             echo ""
-            echo "success = atualizado · failure = falhou (ficam os dados do dia anterior)"
+            echo "success = atualizado · failure = falhou (ficam os dados anteriores e tenta de novo) · skipped = não era hora"
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Salvar dados no repositório
+        id: salvar
         run: |
           git config user.name "ambiente-ja-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add public/data
-          if git diff --cached --quiet; then echo "Nada mudou."; exit 0; fi
+          if git diff --cached --quiet; then echo "mudou=false" >> "$GITHUB_OUTPUT"; echo "Nada mudou."; exit 0; fi
+          echo "mudou=true" >> "$GITHUB_OUTPUT"
           git commit -m "Dados atualizados em $(date -u +%d/%m/%Y)"
           git pull --rebase --strategy-option=theirs origin main || true
           git push
 
   publicar:
     needs: [coletar]
-    if: always() && (needs.coletar.result == 'success' || needs.coletar.result == 'skipped')
+    if: always() && (needs.coletar.result == 'skipped' || (needs.coletar.result == 'success' && needs.coletar.outputs.mudou == 'true'))
     runs-on: ubuntu-latest
     concurrency:
       group: ambiente-ja-pages

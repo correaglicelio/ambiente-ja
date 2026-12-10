@@ -76,6 +76,17 @@ symbol .da{fill:var(--c1, var(--accent))} symbol .db{fill:var(--c2, color-mix(in
 .menu-tit{font-size:11.5px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); padding:14px 12px 4px}
 .top .rodape{margin-top:auto; text-align:center; font-size:12px; color:var(--muted); padding:0 8px}
 .top .rodape a{color:var(--accent)}
+.fresc{margin:16px; border:1px solid var(--line); border-radius:14px; background:var(--surface)}
+.fresc[hidden]{display:none}
+.fresc summary{cursor:pointer; padding:14px 16px; font-weight:800; font-size:15px; list-style:none; display:flex; gap:8px; align-items:center; flex-wrap:wrap}
+.fresc summary::-webkit-details-marker{display:none} .fresc summary::before{content:"▸"; color:var(--muted)} .fresc[open] summary::before{content:"▾"}
+.fresc summary span{font-weight:600; font-size:13px; color:var(--muted)}
+.frn{margin:0; padding:0 16px 14px; font-size:12.5px; color:var(--muted)}
+.frl{list-style:none; margin:0; padding:0 16px 8px; display:grid}
+.frl li{display:grid; grid-template-columns:1fr auto; gap:2px 10px; padding:8px 0; border-top:1px solid var(--line); font-size:14px; align-items:center}
+.frl small{display:block; color:var(--muted); font-size:12.5px}
+.frl .ok,.frl .at{font-size:12px; font-weight:700; padding:2px 8px; border-radius:99px; white-space:nowrap}
+.frl .ok{background:var(--ok-soft); color:var(--ok)} .frl .at{background:var(--warn-soft); color:var(--warn)}
 .autoria{margin:8px 16px 24px; padding-bottom:4px; text-align:center; font-size:12px; color:var(--muted)}
 .autoria a{color:var(--accent); text-decoration:none; overflow-wrap:anywhere}
 .autoria a:hover{text-decoration:underline}
@@ -538,7 +549,12 @@ details.tabela summary{cursor:pointer; font-weight:600; color:var(--accent); mar
   </section>
 
   <main class="main">
-    <div class="view" id="v-painel"><div class="inner" id="painel"></div><p class="autoria">Criado por <b>Glicélio Corrêa</b> · <a href="mailto:glicelio.santos@edu.mt.gov.br">glicelio.santos@edu.mt.gov.br</a><br>© 2026 Glicélio Corrêa · versão __VERSAO__ · Código sob licença MIT</p></div>
+    <div class="view" id="v-painel"><div class="inner" id="painel"></div><details class="fresc" id="box-fresc" hidden>
+      <summary>Situação dos dados <span id="fr-res"></span></summary>
+      <ul class="frl" id="fr-lista"></ul>
+      <p class="frn">Cada módulo é atualizado sozinho, no ritmo da sua fonte. Se algum passar do prazo, aparece o aviso “atrasado” e os dados mostrados são os da última coleta que deu certo.</p>
+    </details>
+    <p class="autoria">Criado por <b>Glicélio Corrêa</b> · <a href="mailto:glicelio.santos@edu.mt.gov.br">glicelio.santos@edu.mt.gov.br</a><br>© 2026 Glicélio Corrêa · versão __VERSAO__ · Código sob licença MIT</p></div>
     <div class="view" id="v-mapa" hidden><div class="inner" id="mapa-v"></div></div>
     <div class="view" id="v-ranking" hidden><div class="inner" id="ranking"></div></div>
     <div class="view" id="v-biomas" hidden><div class="inner" id="biomas"></div></div>
@@ -1043,7 +1059,23 @@ function ligar(){
     const tm = e.target.closest("tr[data-mun]"); if (tm){ escolherMun(+tm.dataset.mun); setView("painel"); return; }
   });
 }
+// quando cada módulo foi atualizado pela última vez (public/data/coleta.json) e se está dentro do prazo (72 h)
+const FRESCOR = [["focos", "Focos de calor", "INPE (BDQueimadas)", 72]];
+async function renderFrescor(){
+  const box = document.getElementById("box-fresc"); if (!box) return;
+  const c = await getJSON("data/coleta.json").catch(() => null);
+  if (!c || !c.modulos) { box.hidden = true; return; }
+  let atrasados = 0;
+  const fm = t => new Date(t).toLocaleString("pt-BR", {day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "America/Cuiaba"}).replace(",", " às");
+  document.getElementById("fr-lista").innerHTML = FRESCOR.map(([id, nome, fonte, lim]) => {
+    const t = c.modulos[id], atr = !t || (Date.now() - new Date(t)) / 36e5 > lim; if (atr) atrasados++;
+    return `<li><span>${esc(nome)}<small>${esc(fonte)} · ${t ? `coletado em ${fm(t)}` : "ainda sem coleta registrada (mostra os dados da última coleta que deu certo)"}</small></span><span class="${atr ? "at" : "ok"}">${atr ? "atrasado" : "em dia"}</span></li>`;
+  }).join("");
+  document.getElementById("fr-res").textContent = atrasados ? `${atrasados} atrasado${atrasados > 1 ? "s" : ""}` : "tudo em dia";
+  box.hidden = false;
+}
 async function iniciar(){
+  renderFrescor();
   ligar();
   try {
     const [mj, meta, br] = await Promise.all([getJSON("data/municipios.json"), getJSON("data/focos/meta.json"), getJSON("data/focos/brasil.json")]);
